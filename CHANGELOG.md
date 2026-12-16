@@ -1,0 +1,23 @@
+# Changelog
+
+## Unreleased
+
+### Fixed (from code review)
+- WAL rollback could delete another lease's account when names collided. Rollback now deletes by account ID. By-name rollback, used only when the create's response was lost, deletes only one exact match. Name templates must render unique names, and over-long names keep a hash suffix instead of being cut.
+- A failed request no longer leaves its WAL entry behind when cleanup succeeded.
+- A credential is no longer returned when its WAL entry can't be removed. Before, rollback would delete that account while the lease was live.
+- Create requests (POST) are no longer retried after a 5xx or a lost response. Before, a retry could create a second, untracked admin token during `rotate-root`.
+- Revoke no longer reports success on a 404 when `config` points at a different Konnect org than the lease was issued under.
+- `config` writes now share `rotate-root`'s lock, so a concurrent write can't save the token rotation just deleted.
+- The token expiry is rounded up, and the lease max TTL is capped at the time left on the token, so the token can't expire before the lease.
+- Name lookups follow pagination and match names exactly.
+- Removed a redundant `MaxTTL` override in renew. Vault core already applies the mount's current max lease TTL.
+
+### Added
+- A dynamic Konnect system account per lease, with role assignments, team memberships and an access token. Revoking the lease deletes the account.
+- `config`, with a seal-wrapped admin token that is checked against Konnect on write.
+- `config/rotate-root`, which rotates the admin token, checks the new token, and then deletes the old one.
+- `roles/:name`, with `assigned_roles`, `team_ids`, `ttl`, `max_ttl`, and name and description templates.
+- WAL rollback for accounts that were only partly created.
+- Retries with backoff: `429` for every request; `5xx` and network errors only for reads and deletes.
+- One binary that is tested on OpenBao 2.7.3 and Vault 2.2.2.
