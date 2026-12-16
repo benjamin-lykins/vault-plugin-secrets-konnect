@@ -1,5 +1,8 @@
 PLUGIN   := vault-plugin-secrets-konnect
-VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo v0.0.0-dev)
+# Vault and OpenBao reject a plugin whose version is not semver, so never use a
+# bare commit hash: tagged builds get the tag (v1.2.3, or v1.2.3-4-gabc1234 past
+# it); untagged builds get v0.0.0-dev+<sha>.
+VERSION  ?= $(shell git describe --tags --match 'v[0-9]*' --dirty 2>/dev/null || echo "v0.0.0-dev+$$(git rev-parse --short HEAD 2>/dev/null || echo local)")
 LDFLAGS  := -s -w -X github.com/benjamin-lykins/vault-plugin-secrets-konnect.Version=$(VERSION)
 GOOS     ?= $(shell go env GOOS)
 GOARCH   ?= $(shell go env GOARCH)
