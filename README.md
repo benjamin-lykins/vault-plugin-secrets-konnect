@@ -37,6 +37,27 @@ The full flow has also been run against a live Konnect org (Identity API v3) on 
 
 ## Install
 
+### From a release
+
+Each [release](../../releases) has a zip per platform: linux, darwin and windows, for amd64, plus arm64 on linux and darwin. It also has two checksum files:
+
+- `SHA256SUMS`, for verifying the zips you download
+- `PLUGIN_SHA256SUMS`, which holds the hash of each binary. This is the value `plugin register -sha256` needs, and it differs from the zip's hash.
+
+```sh
+V=v0.1.1 OS=linux ARCH=amd64
+gh release download "$V" -R benjamin-lykins/vault-plugin-secrets-konnect \
+  -p "*_${OS}_${ARCH}.zip" -p SHA256SUMS -p PLUGIN_SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+unzip vault-plugin-secrets-konnect_${V}_${OS}_${ARCH}.zip vault-plugin-secrets-konnect -d <plugin_directory>
+SHA=$(awk -v p="${OS}_${ARCH}/vault-plugin-secrets-konnect" '$2 == p {print $1}' PLUGIN_SHA256SUMS)
+
+vault plugin register -sha256="$SHA" -version="$V" secret vault-plugin-secrets-konnect   # or: bao ...
+vault secrets enable -path=konnect -plugin-version="$V" vault-plugin-secrets-konnect
+```
+
+### From source
+
 ```sh
 make build                     # bin/vault-plugin-secrets-konnect
 SHA=$(make -s sha256)

@@ -1,0 +1,92 @@
+name: release
+
+# Builds plugin binaries for every platform and publishes them as a GitHub
+# release when a v* tag is pushed. Run it by hand (Actions > release > Run
+# workflow) to release a tag that already exists, or to retry a failed run.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to release, e.g. v0.1.0
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  # Passed through env, never interpolated into scripts, so a tag name can't
+  # inject shell.
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Lint and test
+        run: |
+          make lint
+          make test
+
+      - name: Build release archives
+        run: scripts/release.sh "$TAG"
+
+      - name: Check the released binary installs on Vault and OpenBao
+        run: |
+          CONTAINER_CLI=docker scripts/verify-release.sh "$TAG" vault
+          CONTAINER_CLI=docker scripts/verify-release.sh "$TAG" bao
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Release notes: this version's section of CHANGELOG.md if it has
+          # one ("## v1.2.3" or "## v1.2.3 - date"), else GitHub's generated notes.
+          awk -v v="$TAG" '
+            /^## / { if (found) exit; split($2, h, " "); if (h[1] == v) { found = 1; next } }
+            found { print }
+          ' CHANGELOG.md > notes.md
+
+          flags=(--title "$TAG" --verify-tag)
+          if [[ -s notes.md ]]; then flags+=(--notes-file notes.md); else flags+=(--generate-notes); fi
+          [[ "$TAG" == *-* ]] && flags+=(--prerelease)
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Re-run: replace the assets, keep the existing notes.
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* "${flags[@]}"
+          fi

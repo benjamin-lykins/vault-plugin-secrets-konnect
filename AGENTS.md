@@ -8,6 +8,8 @@ This is a secrets engine for Vault and OpenBao. It vends Kong Konnect system acc
 - `make dev-bao` / `make dev-vault`: end-to-end smoke test on a real dev server with the fake Konnect API.
 - `scripts/dev.sh <bao|vault> container`: the same smoke test in the official image, using podman or docker.
 - `KONNECT_TOKEN=… KONNECT_TEAM_ID=… make testacc`: runs against real Konnect and creates and deletes one account.
+- `scripts/release.sh vX.Y.Z`: builds release zips and checksums into `dist/`. The release workflow runs this on every `v*` tag.
+- `scripts/verify-release.sh vX.Y.Z bao|vault`: registers the released Linux binary with its published hash and enables it at that version.
 
 ## Layout
 - `backend.go`: the factory, client cache (reset on `config` invalidation), and WAL and secret wiring.
@@ -31,4 +33,5 @@ This is a secrets engine for Vault and OpenBao. It vends Kong Konnect system acc
 - Don't retry POSTs except on 429 or when the connection was never made (`retryPolicy` in `internal/konnect/client.go`).
 - Name templates must render unique names (`checkNameTemplate`). Over-long names are cut with a hash suffix, never plainly truncated.
 - `config` writes and deletes, and `rotate-root`, hold `b.lock` from read to write.
+- Plugin versions must be semver, or Vault and OpenBao refuse to enable the plugin. Never let `VERSION` become a bare commit hash.
 - Each failure mode found in code review has a regression test in `hardening_test.go`. Keep those tests failing-without-fix: the race test forces its interleaving with `slowAPI`.

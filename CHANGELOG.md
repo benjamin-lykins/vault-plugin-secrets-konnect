@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+- A release workflow. Pushing a `v*` tag runs lint and tests, then builds zips for linux, darwin and windows (amd64, plus arm64 on linux and darwin), with `SHA256SUMS` and `PLUGIN_SHA256SUMS`. It checks that the released Linux binary registers and enables on both Vault and OpenBao at the tagged version, then publishes a GitHub release with notes from this file.
+- `scripts/release.sh` and `scripts/verify-release.sh` run the same build and check locally.
+
+## v0.1.0
+
+### Fixed
+- Untagged builds reported a bare commit hash as their version, so Vault and OpenBao refused to enable them. They now report `v0.0.0-dev+<sha>`.
+
 ### Fixed (from code review)
 - WAL rollback could delete another lease's account when names collided. Rollback now deletes by account ID. By-name rollback, used only when the create's response was lost, deletes only one exact match. Name templates must render unique names, and over-long names keep a hash suffix instead of being cut.
 - A failed request no longer leaves its WAL entry behind when cleanup succeeded.
