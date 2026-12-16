@@ -55,11 +55,11 @@ Work from the repository root:
 cd vault-plugin-secrets-konnect
 ```
 
-Throughout this tutorial, `$WORKDIR` is a scratch directory for the OpenBao data, config and plugins:
+Throughout this tutorial, `$WORKDIR` is a scratch directory for the OpenBao config, plugins and audit log:
 
 ```sh
 export WORKDIR="$HOME/konnect-bao"
-mkdir -p "$WORKDIR"/{plugins,data}
+mkdir -p "$WORKDIR"/plugins
 ```
 
 ---
@@ -228,9 +228,7 @@ export TEAM_ID="<team uuid>"     # optional
 
 ```sh
 cat > "$WORKDIR/bao.hcl" <<EOF
-storage "file" {
-  path = "$WORKDIR/data"
-}
+storage "inmem" {}
 
 listener "tcp" {
   address     = "127.0.0.1:8200"
@@ -239,13 +237,28 @@ listener "tcp" {
 
 api_addr         = "http://127.0.0.1:8200"
 plugin_directory = "$WORKDIR/plugins"
-disable_mlock    = true       # needed on macOS; leave mlock on in Linux production
 ui               = true
+
+# Audit devices are declared here: OpenBao refuses `bao audit enable`.
+audit "file" "file" {
+  options {
+    file_path = "$WORKDIR/audit.log"
+  }
+}
 EOF
 ```
 
-`plugin_directory` must be an absolute path. In production, use `raft` storage
-and a TLS listener.
+`plugin_directory` must be an absolute path.
+
+The audit log records every `creds` read with the caller's identity. Secret
+values, including the tokens, are HMAC'd. OpenBao 2.x won't create audit
+devices through the API, so the device goes in the config file.
+
+`inmem` storage keeps everything in memory. If the server stops, you lose the
+mount, the config (including the rotated admin token) and the lease records.
+The Konnect accounts those leases created stay behind, so revoke leases
+([step 14](#14-clean-up)) before you stop the server. In production, use `raft`
+storage and a TLS listener.
 
 ### 4b. Start the server
 
@@ -282,13 +295,12 @@ bao status | grep -E 'Sealed|Initialized'
 # Sealed         false
 ```
 
-### 4d. Turn on an audit device (recommended)
-
-The audit log records every `creds` read with the caller's identity. Secret
-values, including the tokens, are HMAC'd.
+**Check** that the audit device from the config is active:
 
 ```sh
-bao audit enable file file_path="$WORKDIR/audit.log"
+bao audit list
+# Path     Type    Description
+# file/    file    n/a
 ```
 
 ---
@@ -307,10 +319,23 @@ bao plugin register \
 **Check:**
 
 ```sh
-bao plugin info secret vault-plugin-secrets-konnect
+bao plugin list -detailed secret | grep konnect
+# vault-plugin-secrets-konnect    secret    v0.1.1    n/a
 ```
 
-You should see the command, the SHA-256 from step 2, and `builtin false`.
+The plugin reports its own version (from `git describe`), and OpenBao registers
+it under that version. Keep it, because `plugin info` and `plugin deregister`
+need it:
+
+```sh
+export PLUGIN_VERSION=$(bao plugin list -format=json -detailed secret \
+  | jq -r '.details[] | select(.name=="vault-plugin-secrets-konnect") | .version')
+
+bao plugin info -version="$PLUGIN_VERSION" secret vault-plugin-secrets-konnect
+```
+
+`plugin info` shows the command, the SHA-256 from step 2 and `builtin false`.
+Without `-version`, it returns a 404.
 
 ### 5b. Mount it
 
@@ -616,6 +641,7 @@ bao token revoke "$WORKLOAD_TOKEN"
 
 ```sh
 make build                       # or with GOOS/GOARCH for the server
+rm "$WORKDIR/plugins/vault-plugin-secrets-konnect"     # remove first; don't overwrite in place
 cp bin/vault-plugin-secrets-konnect "$WORKDIR/plugins/"
 PLUGIN_SHA=$(shasum -a 256 "$WORKDIR/plugins/vault-plugin-secrets-konnect" | cut -d' ' -f1)
 
@@ -624,6 +650,14 @@ bao plugin register -sha256="$PLUGIN_SHA" \
 
 bao plugin reload -plugin=vault-plugin-secrets-konnect
 ```
+
+Remove the old binary before you copy the new one. If you overwrite it in place,
+the reload can fail with `Unrecognized remote plugin message` and leave the mount
+unusable. We saw this on macOS. Remove the file, copy it again, and reload.
+
+If the new build reports a different version, OpenBao keeps both versions in
+the catalog. A mount pinned to the old version keeps running it until you tune
+the mount to the new one, so check with `bao plugin list -detailed secret`.
 
 In a cluster, copy the binary to every node **before** you register the new hash.
 
@@ -663,6 +697,9 @@ lease is a leftover and safe to delete.
 |---|---|---|
 | `plugin register`: `no such file or directory` | The binary isn't in `plugin_directory`, or `-command` is wrong. | `ls -l "$WORKDIR/plugins"` and check `plugin_directory` in `bao.hcl`. |
 | `secrets enable` or `path-help`: `checksums did not match` | The binary changed after you registered it. | Recompute the SHA-256 and register again. |
+| `plugin info` returns 404 right after a successful `register` | The plugin was registered under its reported version. | Pass `-version="$PLUGIN_VERSION"` (step 5a). |
+| `plugin reload` after an upgrade: `Unrecognized remote plugin message` | The binary was overwritten in place. | `rm` it, copy it again, register and reload. |
+| `bao audit enable`: `cannot enable audit device via API` | OpenBao only accepts audit devices from the config file. | Add an `audit` block to `bao.hcl` (step 4a) and restart. |
 | `exec format error` | It was built for the wrong OS or CPU. | `make build GOOS=… GOARCH=…` for the server. |
 | `config` write: `verifying token with Konnect: 401` | The token is wrong or expired. | Make a new token (step 3c). |
 | `config` write: `403` | The admin account can't list system accounts. | Add it to the Organization Admin team (step 3b). |
@@ -686,13 +723,17 @@ bao lease revoke -prefix -sync konnect/creds/
 # Remove the mount, the auth method and the catalog entry
 bao secrets disable konnect/
 bao auth disable approle
-bao plugin deregister secret vault-plugin-secrets-konnect
+bao plugin deregister -version="$PLUGIN_VERSION" secret vault-plugin-secrets-konnect
+bao plugin list secret | grep konnect   # no output
 ```
+
+Without `-version`, `deregister` reports success but leaves the entry in the catalog.
 
 In Konnect, delete the `openbao-konnect-engine` system account. This also
 deletes its token, which only OpenBao knew.
 
-Stop the `bao server` process and remove `$WORKDIR`.
+Stop the `bao server` process. With `inmem` storage, this discards all OpenBao
+state. Then remove `$WORKDIR`.
 
 ---
 
@@ -709,8 +750,10 @@ go run ./tools/konnect-fake -addr 127.0.0.1:8787 -token kpat_dev
 - **Step 6:** configure the engine against the fake instead:
 
   ```sh
-  bao write konnect/config token=kpat_dev base_url=http://127.0.0.1:8787
+  bao write konnect/config token=kpat_dev base_url=http://127.0.0.1:8787 name_prefix=bao
   ```
+
+  `name_prefix=bao` keeps the account names the same as in the rest of the tutorial.
 
 - **Skip step 7.** No `system_account_id` is set, so `rotate-root` refuses to run.
 - **Step 8:** any values work, for example `entity_ids: ["*"]` and `entity_region: "us"`.
