@@ -239,7 +239,7 @@ api_addr         = "http://127.0.0.1:8200"
 plugin_directory = "$WORKDIR/plugins"
 ui               = true
 
-# Audit devices are declared here: OpenBao refuses `bao audit enable`.
+# Audit devices are declared here: OpenBao refuses "bao audit enable".
 audit "file" "file" {
   options {
     file_path = "$WORKDIR/audit.log"
