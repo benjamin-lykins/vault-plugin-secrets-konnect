@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.1
 
 ### Added
 - A release workflow. Pushing a `v*` tag runs lint and tests, then builds zips for linux, darwin and windows (amd64, plus arm64 on linux and darwin), with `SHA256SUMS` and `PLUGIN_SHA256SUMS`. It checks that the released Linux binary registers and enables on both Vault and OpenBao at the tagged version, then publishes a GitHub release with notes from this file.
