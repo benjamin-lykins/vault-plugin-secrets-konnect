@@ -1,8 +1,13 @@
 # Changelog
 
-## Unreleased
+## v0.1.2
+
+### Security
+- Release binaries are now built with Go 1.26.12 (`toolchain go1.26.12` in `go.mod`). v0.1.1 and earlier were built with Go 1.26.0, whose standard library has reachable vulnerabilities in `net/http`, `crypto/x509` and `mime/multipart`.
+- Upgraded `golang.org/x/net` to v0.65.0, `golang.org/x/crypto` to v0.62.0 and `go.opentelemetry.io/otel` to v1.48.0. `govulncheck` now reports no vulnerabilities.
 
 ### Added
+- `make dev-bootstrap [SERVER=bao|vault]` starts a dev server wired to real Konnect: it creates a dedicated admin system account, configures and rotates the engine's token, and writes a read-only role. `make dev-down` cleans it up.
 - `docs/tutorial-vault.md`: a step-by-step tutorial for Vault, run end to end on Vault 2.2.2 against the fake Konnect API. It covers the Vault-only steps: enabling the audit device through the API, and tuning a mount to a new plugin version before reloading it.
 
 ### Fixed
