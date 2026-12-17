@@ -45,7 +45,7 @@ Each [release](../../releases) has a zip per platform: linux, darwin and windows
 - `PLUGIN_SHA256SUMS`, which holds the hash of each binary. This is the value `plugin register -sha256` needs, and it differs from the zip's hash.
 
 ```sh
-V=v0.1.1 OS=linux ARCH=amd64
+V=v0.1.2 OS=linux ARCH=amd64
 gh release download "$V" -R benjamin-lykins/vault-plugin-secrets-konnect \
   -p "*_${OS}_${ARCH}.zip" -p SHA256SUMS -p PLUGIN_SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
