@@ -74,7 +74,7 @@ bao secrets enable -path=konnect vault-plugin-secrets-konnect
 
 Build for your server's platform, for example `make build GOOS=linux GOARCH=amd64`.
 
-For a step-by-step walkthrough on OpenBao, from an empty server to a workload reading tokens, see [docs/tutorial-openbao.md](docs/tutorial-openbao.md).
+For a step-by-step walkthrough, from an empty server to a workload reading tokens, see [docs/tutorial-vault.md](docs/tutorial-vault.md) for Vault or [docs/tutorial-openbao.md](docs/tutorial-openbao.md) for OpenBao.
 
 ## Configure
 

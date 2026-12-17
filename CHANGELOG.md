@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `docs/tutorial-vault.md`: a step-by-step tutorial for Vault, run end to end on Vault 2.2.2 against the fake Konnect API. It covers the Vault-only steps: enabling the audit device through the API, and tuning a mount to a new plugin version before reloading it.
+
+### Fixed
+- `docs/tutorial-openbao.md`: the upgrade steps now tune the mount to the new plugin version before reloading. Reloading first fails with `checksums did not match` and takes the mount offline until it is tuned.
+
 ## v0.1.1
 
 ### Added
