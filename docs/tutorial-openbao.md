@@ -639,6 +639,9 @@ bao token revoke "$WORKLOAD_TOKEN"
 
 ### Upgrade the plugin
 
+How you upgrade depends on whether the new build reports a new version.
+Release builds and tagged builds always do. A rebuild of the same commit doesn't.
+
 ```sh
 make build                       # or with GOOS/GOARCH for the server
 rm "$WORKDIR/plugins/vault-plugin-secrets-konnect"     # remove first; don't overwrite in place
@@ -648,16 +651,39 @@ PLUGIN_SHA=$(shasum -a 256 "$WORKDIR/plugins/vault-plugin-secrets-konnect" | cut
 bao plugin register -sha256="$PLUGIN_SHA" \
   -command=vault-plugin-secrets-konnect secret vault-plugin-secrets-konnect
 
+bao plugin list -detailed secret | grep konnect
+```
+
+**If the list shows only one version** (a rebuild of the same version), reload:
+
+```sh
 bao plugin reload -plugin=vault-plugin-secrets-konnect
 ```
+
+**If it shows a second, newer version**, move the mount to it before you reload:
+
+```sh
+NEW_VERSION="v0.1.2"     # the new version shown by plugin list
+
+bao secrets tune -plugin-version="$NEW_VERSION" konnect/
+bao plugin reload -plugin=vault-plugin-secrets-konnect
+bao read -field=running_plugin_version sys/mounts/konnect    # the new version
+
+# Remove the old catalog entry
+bao plugin deregister -version="$PLUGIN_VERSION" secret vault-plugin-secrets-konnect
+PLUGIN_VERSION="$NEW_VERSION"
+```
+
+Each mount stays pinned to the version it was enabled with, and the old
+version's binary is the file you just replaced. If you reload before you tune,
+the reload fails with `invalid backend version: checksums did not match` and takes
+the mount offline. `konnect/` paths then return `No value found`, and lease renewals
+fail with `unable to retrieve system view from router`. Config and leases are kept:
+tune the mount to the new version and reload again to bring it back.
 
 Remove the old binary before you copy the new one. If you overwrite it in place,
 the reload can fail with `Unrecognized remote plugin message` and leave the mount
 unusable. We saw this on macOS. Remove the file, copy it again, and reload.
-
-If the new build reports a different version, OpenBao keeps both versions in
-the catalog. A mount pinned to the old version keeps running it until you tune
-the mount to the new one, so check with `bao plugin list -detailed secret`.
 
 In a cluster, copy the binary to every node **before** you register the new hash.
 
@@ -698,6 +724,7 @@ lease is a leftover and safe to delete.
 | `plugin register`: `no such file or directory` | The binary isn't in `plugin_directory`, or `-command` is wrong. | `ls -l "$WORKDIR/plugins"` and check `plugin_directory` in `bao.hcl`. |
 | `secrets enable` or `path-help`: `checksums did not match` | The binary changed after you registered it. | Recompute the SHA-256 and register again. |
 | `plugin info` returns 404 right after a successful `register` | The plugin was registered under its reported version. | Pass `-version="$PLUGIN_VERSION"` (step 5a). |
+| `plugin reload` after an upgrade: `invalid backend version: … checksums did not match`; then `konnect/` returns `No value found` | The new build has a new version, and the mount is still pinned to the old one. | `bao secrets tune -plugin-version=<new> konnect/`, then reload (step 12). |
 | `plugin reload` after an upgrade: `Unrecognized remote plugin message` | The binary was overwritten in place. | `rm` it, copy it again, register and reload. |
 | `bao audit enable`: `cannot enable audit device via API` | OpenBao only accepts audit devices from the config file. | Add an `audit` block to `bao.hcl` (step 4a) and restart. |
 | `exec format error` | It was built for the wrong OS or CPU. | `make build GOOS=… GOARCH=…` for the server. |
