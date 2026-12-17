@@ -260,6 +260,13 @@ scripts/dev.sh vault container # the same in the official image (podman or docke
 
 # Against real Konnect. This creates and deletes one system account.
 KONNECT_TOKEN=spat_... KONNECT_TEAM_ID=<team-uuid> make testacc
+
+# A dev server left running against real Konnect (SERVER=bao or vault).
+# KONNECT_TOKEN is an Org Admin's kpat_ or spat_. This creates an admin system
+# account, configures and rotates the engine, and writes a read-only role.
+KONNECT_TOKEN=kpat_... make dev-bootstrap SERVER=vault
+source .dev/vault/env.sh && vault read konnect/creds/readonly
+KONNECT_TOKEN=kpat_... make dev-down SERVER=vault
 ```
 
 ## Limitations

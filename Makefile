@@ -6,8 +6,9 @@ VERSION  ?= $(shell git describe --tags --match 'v[0-9]*' --dirty 2>/dev/null ||
 LDFLAGS  := -s -w -X github.com/benjamin-lykins/vault-plugin-secrets-konnect.Version=$(VERSION)
 GOOS     ?= $(shell go env GOOS)
 GOARCH   ?= $(shell go env GOARCH)
+SERVER   ?= bao
 
-.PHONY: build test testacc fmt lint dev-bao dev-vault sha256 clean
+.PHONY: build test testacc fmt lint dev-bao dev-vault dev-bootstrap dev-down sha256 clean
 
 build:
 	CGO_ENABLED=0 GOOS=$(GOOS) GOARCH=$(GOARCH) go build -trimpath -ldflags '$(LDFLAGS)' -o bin/$(PLUGIN) ./cmd/$(PLUGIN)
@@ -31,6 +32,15 @@ dev-bao:
 
 dev-vault:
 	scripts/dev.sh vault
+
+# Long-running dev server (SERVER=bao|vault) wired to real Konnect, with a
+# read-only role. KONNECT_TOKEN must be an Org Admin's kpat_ or spat_.
+dev-bootstrap:
+	scripts/bootstrap.sh up $(SERVER)
+
+# Revokes leases, deletes the bootstrap admin account (needs KONNECT_TOKEN), stops the server.
+dev-down:
+	scripts/bootstrap.sh down $(SERVER)
 
 sha256: build
 	@shasum -a 256 bin/$(PLUGIN) | cut -d' ' -f1
