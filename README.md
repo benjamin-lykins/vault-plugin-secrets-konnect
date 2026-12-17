@@ -234,22 +234,6 @@ Rotation needs a SPAT. With a PAT (`kpat_`) you can still issue credentials, but
 - **`config` writes and `rotate-root` take the same lock**, so neither can overwrite the other's token.
 - **A lease never outlives its token.** The token's `expires_at` is rounded up, and the lease's max TTL is capped at the time left on the token.
 
-## Revocation is not instant in Konnect
-
-When a lease is revoked, the plugin deletes the system account, and Konnect's API confirms the deletion straight away. However, Konnect keeps accepting the deleted token on some requests for a while, as different nodes catch up at different times. Measured on 2026-12-15:
-
-| Token | Deleted | Last accepted | Window |
-|---|---|---|---|
-| Lease token (account deleted) | 19:50:20 UTC | 19:58:30 UTC | ~8 min |
-| Admin token removed by `rotate-root` | 19:50:33 UTC | 19:59:11 UTC | ~8.5 min |
-
-Both tokens were rejected on every request after that, checked for 17 minutes. Plan on **up to about 10 minutes** before a revoked or rotated token is fully dead. That means:
-
-- A short `ttl` limits how long a credential is useful, but revocation isn't an instant kill switch. Treat a leaked token as valid for about 10 more minutes after you revoke it.
-- After `rotate-root`, the old admin token keeps working for a few minutes. That's harmless for rotation itself, but worth knowing if you rotate because of a leak.
-
-This happens on Konnect's side, and the plugin can't shorten it.
-
 ## Development
 
 ```sh
