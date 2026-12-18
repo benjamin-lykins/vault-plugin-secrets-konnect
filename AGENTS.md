@@ -5,6 +5,7 @@ This is a secrets engine for Vault and OpenBao. It vends Kong Konnect system acc
 ## Commands
 - `make test`: unit tests, with `-race`, against `internal/konnect/fake`. No credentials needed.
 - `make lint`: runs `go vet` and checks gofmt.
+- `make vuln`: runs govulncheck with the `toolchain` from `go.mod`, which is what releases are built with. CI runs it on PRs, pushes to main and weekly.
 - `make dev-bao` / `make dev-vault`: end-to-end smoke test on a real dev server with the fake Konnect API.
 - `scripts/dev.sh <bao|vault> container`: the same smoke test in the official image, using podman or docker.
 - `KONNECT_TOKEN=… make dev-bootstrap [SERVER=bao|vault]`: leaves a dev server running against real Konnect, with a bootstrapped admin system account and a read-only role at `konnect/roles/readonly`. `make dev-down` cleans up. `KONNECT_TOKEN` is an Org Admin's `kpat_` or `spat_`.

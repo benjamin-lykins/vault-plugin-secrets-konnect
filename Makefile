@@ -7,8 +7,9 @@ LDFLAGS  := -s -w -X github.com/benjamin-lykins/vault-plugin-secrets-konnect.Ver
 GOOS     ?= $(shell go env GOOS)
 GOARCH   ?= $(shell go env GOARCH)
 SERVER   ?= bao
+GOVULNCHECK_VERSION ?= v1.11.0
 
-.PHONY: build test testacc fmt lint dev-bao dev-vault dev-bootstrap dev-down sha256 clean
+.PHONY: build test testacc fmt lint vuln dev-bao dev-vault dev-bootstrap dev-down sha256 clean
 
 build:
 	CGO_ENABLED=0 GOOS=$(GOOS) GOARCH=$(GOARCH) go build -trimpath -ldflags '$(LDFLAGS)' -o bin/$(PLUGIN) ./cmd/$(PLUGIN)
@@ -26,6 +27,11 @@ fmt:
 lint:
 	go vet ./...
 	@test -z "$$(gofmt -l .)" || (echo "gofmt needed:"; gofmt -l .; exit 1)
+
+# Scans with go.mod's toolchain, the one releases are built with. A newer local
+# Go would hide vulnerabilities in the standard library that releases ship.
+vuln:
+	GOTOOLCHAIN=$$(awk '$$1 == "toolchain" {print $$2}' go.mod) go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 
 dev-bao:
 	scripts/dev.sh bao
