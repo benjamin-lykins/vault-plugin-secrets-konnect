@@ -1,0 +1,25 @@
+name: govulncheck
+
+# The weekly run catches vulnerabilities published after the last change. To fix
+# a finding, upgrade the module, or raise `toolchain` in go.mod if it is in the
+# standard library.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 13 * * 1" # Mondays, 13:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make vuln
